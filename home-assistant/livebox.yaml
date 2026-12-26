@@ -1,0 +1,77 @@
+# Home Assistant configuration — Livebox device presence & traffic
+#
+# Reads from the two Supabase views created for this project:
+#   ha_livebox_devices  (current presence + total GB per device)
+#   ha_livebox_daily    (GB transferred per device per day)
+#
+# Setup:
+# 1. Install the "Supabase" integration in Home Assistant (Settings >
+#    Devices & Services > Add Integration > Supabase) and enter your
+#    project URL and anon key.
+# 2. Add this file's contents to your configuration.yaml (or packages).
+# 3. Replace AA:BB:CC:DD:EE:FF with a real MAC shown in ha_livebox_devices.
+
+rest_domain: !include rest_domain.yaml
+
+# ---------------------------------------------------------------- sensors
+
+sensor:
+  # --- Per-device presence & totals (one block per device you track) ---
+  - platform: rest
+    name: Livebox Phone MAC presence
+    resource: https://YOURPROJECT.supabase.co/rest/v1/ha_livebox_devices?mac=eq.AA:BB:CC:DD:EE:FF&select=*
+    headers:
+      apikey: !secret supabase_anon_key
+      Authorization: Bearer !secret supabase_anon_key
+    scan_interval: 60
+    json_attributes:
+      - name
+      - connected
+      - ip_address
+      - connection_type
+      - gb_downloaded
+      - gb_uploaded
+      - gb_total
+      - last_seen_epoch
+    value_template: '{{ value_json[0].connected if value_json else "unknown" }}'
+
+  - platform: rest
+    name: Livebox Phone MAC today
+    resource: >-
+      https://YOURPROJECT.supabase.co/rest/v1/ha_livebox_daily?mac=eq.AA:BB:CC:DD:EE:FF&order=day.desc&limit=1&select=*
+    headers:
+      apikey: !secret supabase_anon_key
+      Authorization: Bearer !secret supabase_anon_key
+    scan_interval: 300
+    unit_of_measurement: "GB"
+    value_template: '{{ value_json[0].gb_total if value_json else 0 }}'
+    json_attributes:
+      - gb_downloaded
+      - gb_uploaded
+      - gb_total
+      - first_activity
+      - last_activity
+
+# ---------------------------------------------------------------- binary sensor (presence)
+
+binary_sensor:
+  - platform: template
+    sensors:
+      phone_at_home:
+        friendly_name: "Phone at home"
+        device_class: presence
+        value_template: "{{ is_state('sensor.livebox_phone_mac_presence', 'True') }}"
+
+# ---------------------------------------------------------------- optional: history via SQL
+
+# If you also installed the "SQL" integration you can read the daily
+# totals directly:
+#
+# sql:
+#   - name: Livebox phone GB today
+#     query: >
+#       SELECT gb_total FROM ha_livebox_daily
+#       WHERE mac = 'AA:BB:CC:DD:EE:FF'
+#       ORDER BY day DESC LIMIT 1
+#     column: gb_total
+#     unit_of_measurement: GB
