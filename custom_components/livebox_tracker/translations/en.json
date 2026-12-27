@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Livebox Tracker",
+        "description": "Connect to the Supabase project that stores your Livebox device data. You'll find the project URL and anon key in your Supabase dashboard (Settings > API).",
+        "data": {
+          "supabase_url": "Supabase project URL (e.g. https://xxxx.supabase.co)",
+          "supabase_key": "Supabase anon key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Supabase project. Check the URL.",
+      "invalid_auth": "The anon key was rejected. Copy it again from the Supabase dashboard."
+    },
+    "abort": {
+      "already_configured": "This Livebox Tracker is already set up."
+    }
+  }
+}

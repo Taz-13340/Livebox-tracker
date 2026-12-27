@@ -1,0 +1,12 @@
+{
+  "domain": "livebox_tracker",
+  "name": "Livebox Tracker",
+  "config_flow": true,
+  "documentation": "https://github.com/local/livebox-tracker",
+  "requirements": [],
+  "dependencies": [],
+  "codeowners": ["@local"],
+  "iot_class": "cloud_polling",
+  "integration_type": "hub",
+  "version": "1.0.0"
+}
