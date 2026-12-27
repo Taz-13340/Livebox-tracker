@@ -20,14 +20,15 @@
 - Evolution: started as YAML + scripts, then converted to a real custom integration (`custom_components/livebox_tracker/`); old `home-assistant/livebox.yaml` remains but is superseded.
 - Architecture: collector (`livebox-collector/index.mjs`) polls the Livebox 6 admin API and pushes to Supabase; HA integration reads Supabase views, never the Livebox directly.
 - Collector must run on an always-on LAN device (Pi/NAS) — Livebox admin only responds from inside the home network.
+- Collector is now zero-dependency: Supabase client library replaced with Node built-in HTTP; runs with plain `node index.mjs` (Node ≥18), no npm/install step. Package files and vendored libs removed.
+- User's target machine may lack npm/Node; if it can't run Node, fallback options (e.g. Python port) are open.
 - Livebox auth uses the admin password; credentials (and Supabase keys) stay in secure local config, never committed. Supabase anon key entered via HA config flow, not files.
 - Supabase holds current device state (presence, cumulative GB) and history (traffic samples → per-day GB); views expose data to HA.
 - Totals are monotonic — a router reboot never resets them backwards.
-- Minimal dependency footprint for the collector.
 - Known caveat: Livebox per-device traffic counters are approximate (Orange no longer guarantees accuracy).
 
 ## Open questions & assumptions
 
 - Integration and collector are untested against real Home Assistant / Livebox 6 hardware; first live run may reveal API field differences by firmware — user to paste any error for adjustment.
 - Exact per-device traffic field names on the user's firmware still need real-world validation.
-- Assumed user has a persistent always-on LAN device to host the collector.
+- Assumed user has a persistent always-on LAN device to host the collector; whether Node.js is installed there is unconfirmed (npm was missing on the machine tried).

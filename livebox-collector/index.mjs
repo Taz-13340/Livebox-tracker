@@ -22,7 +22,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { createClient } from '@supabase/supabase-js';
 
 // ---------------------------------------------------------------- config
 
@@ -200,18 +199,88 @@ function saveState(state) {
   }
 }
 
-// ---------------------------------------------------------------- supabase persistence
+// ---------------------------------------------------------------- supabase persistence (plain REST, no libraries)
 
-let supabase;
+function headers() {
+  return {
+    'Content-Type': 'application/json',
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    Prefer: 'return=minimal',
+  };
+}
+
+async function sbRequest(method, path, query, body) {
+  const url = `${SUPABASE_URL}/rest/v1/${path}${query ? `?${query}` : ''}`;
+  const res = await fetch(url, {
+    method,
+    headers: headers(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Supabase ${method} ${path} failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
+  }
+  if (method === 'GET') return res.json();
+  return null;
+}
+
+async function getDeviceRow(mac) {
+  const rows = await sbRequest(
+    'GET',
+    'livebox_devices',
+    `select=total_rx_bytes,total_tx_bytes&mac=eq.${encodeURIComponent(mac)}&limit=1`
+  );
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+}
+
+async function insertDevice(dev, rx, tx, nowIso) {
+  await sbRequest('POST', 'livebox_devices', '', {
+    mac: dev.mac,
+    name: dev.name,
+    active: dev.active,
+    ip_address: dev.ip,
+    connection_type: dev.type,
+    total_rx_bytes: rx,
+    total_tx_bytes: tx,
+    last_seen: dev.active ? nowIso : null,
+  });
+}
+
+async function updateDevice(dev, rx, tx, nowIso) {
+  const patch = {
+    name: dev.name,
+    active: dev.active,
+    ip_address: dev.ip,
+    connection_type: dev.type,
+    total_rx_bytes: rx,
+    total_tx_bytes: tx,
+    updated_at: nowIso,
+  };
+  if (dev.active) patch.last_seen = nowIso;
+  await sbRequest(
+    'PATCH',
+    'livebox_devices',
+    `mac=eq.${encodeURIComponent(dev.mac)}`,
+    patch
+  );
+}
+
+async function insertTraffic(dev, rx, tx, deltaRx, deltaTx, nowIso) {
+  await sbRequest('POST', 'livebox_traffic', '', {
+    mac: dev.mac,
+    collected_at: nowIso,
+    rx_bytes: rx,
+    tx_bytes: tx,
+    delta_rx_bytes: deltaRx,
+    delta_tx_bytes: deltaTx,
+    active: dev.active,
+  });
+}
 
 async function upsertDevices(devices, state, logTraffic, nowIso) {
   for (const dev of devices) {
-    const { data: existing, error: selErr } = await supabase
-      .from('livebox_devices')
-      .select('total_rx_bytes, total_tx_bytes')
-      .eq('mac', dev.mac)
-      .maybeSingle();
-    if (selErr) throw selErr;
+    const existing = await getDeviceRow(dev.mac);
 
     // Counters can reset when the Livebox reboots; keep the running maximum
     // so total GB never goes backwards.
@@ -219,32 +288,9 @@ async function upsertDevices(devices, state, logTraffic, nowIso) {
     const tx = Math.max(dev.tx, existing ? existing.total_tx_bytes || 0 : 0);
 
     if (!existing) {
-      const { error: insErr } = await supabase.from('livebox_devices').insert({
-        mac: dev.mac,
-        name: dev.name,
-        active: dev.active,
-        ip_address: dev.ip,
-        connection_type: dev.type,
-        total_rx_bytes: rx,
-        total_tx_bytes: tx,
-        last_seen: dev.active ? nowIso : null,
-      });
-      if (insErr) throw insErr;
+      await insertDevice(dev, rx, tx, nowIso);
     } else {
-      const { error: updErr } = await supabase
-        .from('livebox_devices')
-        .update({
-          name: dev.name,
-          active: dev.active,
-          ip_address: dev.ip,
-          connection_type: dev.type,
-          total_rx_bytes: rx,
-          total_tx_bytes: tx,
-          last_seen: dev.active ? nowIso : undefined,
-          updated_at: nowIso,
-        })
-        .eq('mac', dev.mac);
-      if (updErr) throw updErr;
+      await updateDevice(dev, rx, tx, nowIso);
     }
 
     if (logTraffic) {
@@ -252,17 +298,7 @@ async function upsertDevices(devices, state, logTraffic, nowIso) {
       const deltaRx = Math.max(0, rx - prev.rx);
       const deltaTx = Math.max(0, tx - prev.tx);
       state.counters[dev.mac] = { rx, tx };
-
-      const { error: trafficErr } = await supabase.from('livebox_traffic').insert({
-        mac: dev.mac,
-        collected_at: nowIso,
-        rx_bytes: rx,
-        tx_bytes: tx,
-        delta_rx_bytes: deltaRx,
-        delta_tx_bytes: deltaTx,
-        active: dev.active,
-      });
-      if (trafficErr) throw trafficErr;
+      await insertTraffic(dev, rx, tx, deltaRx, deltaTx, nowIso);
     }
   }
 }
@@ -293,10 +329,6 @@ async function pollOnce() {
 }
 
 async function main() {
-  supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   await liveboxLogin();
   await pollOnce(); // first poll immediately, then on an interval
   setInterval(() => {

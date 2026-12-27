@@ -33,11 +33,10 @@ total, plus GB today).
 
 ## Running the collector
 
-On your Raspberry Pi / NAS (inside the home network):
+Requires only Node.js (v18 or newer) — no packages to install. On your
+Raspberry Pi / NAS (inside the home network):
 
 ```bash
-npm install @supabase/supabase-js
-
 LIVEBOX_PASS="your-livebox-admin-password" \
 SUPABASE_URL="https://YOURPROJECT.supabase.co" \
 SUPABASE_SERVICE_KEY="your-service-role-key" \
