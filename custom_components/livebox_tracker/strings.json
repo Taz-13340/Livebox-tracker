@@ -12,7 +12,8 @@
     },
     "error": {
       "cannot_connect": "Could not reach the Supabase project. Check the URL.",
-      "invalid_auth": "The anon key was rejected. Copy it again from the Supabase dashboard."
+      "invalid_auth": "The anon key was rejected. Copy it again from the Supabase dashboard.",
+      "invalid_url": "That doesn't look like a Supabase project URL. It should look like https://abcdefgh.supabase.co — find it in your Supabase dashboard under Settings > API."
     },
     "abort": {
       "already_configured": "This Livebox Tracker is already set up."
