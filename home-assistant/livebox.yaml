@@ -11,8 +11,6 @@
 # 2. Add this file's contents to your configuration.yaml (or packages).
 # 3. Replace AA:BB:CC:DD:EE:FF with a real MAC shown in ha_livebox_devices.
 
-rest_domain: !include rest_domain.yaml
-
 # ---------------------------------------------------------------- sensors
 
 sensor:
